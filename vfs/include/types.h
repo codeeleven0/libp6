@@ -1,5 +1,8 @@
 #ifndef _VFS_TYPES_H_
+#include <sys/types.h>
 #include <stddef.h>
+
+typedef ssize_t off_t;
 
 /*
  * Important notes:
@@ -58,15 +61,15 @@ typedef int(*vfs_symlinkfn_t)(char*, char*);
 // vfs_readlink(int fd, void buf[siz], size_t siz);
 typedef ssize_t(*vfs_readlinkfn_t)(int, void*, size_t);
 
-// vfs_getFd();
-typedef int(*vfs_getfdfn_t)();
+// vfs_getFd(void);
+typedef int(*vfs_getfdfn_t)(void);
 
 // vfs_partopW(size_t offset, size_t siz, void buffer[siz]);
 // vfs_partopR(size_t offset, size_t siz, void buffer[siz]);
 typedef int(*vfs_partoprwfn_t)(size_t, size_t, void*);
 
-// vfs_partSync();
-typedef int(*vfs_partsyncfn_t)();
+// vfs_partSync(void);
+typedef int(*vfs_partsyncfn_t)(void);
 
 // vfs_fisdir(int fd);
 typedef int(*vfs_fisdirfn_t)(int);
@@ -77,14 +80,14 @@ typedef int(*vfs_isdirfn_t)(char*);
 typedef struct {
 	void* self;
 	void* vfsdisk;
-	char fs_info[32];
+
 	vfs_isdirfn_t isdir;
 	vfs_fisdirfn_t fisdir;
 	vfs_readdirfn_t readdir;
 	vfs_openfn_t open;
 	vfs_closefn_t close;
 	vfs_fchmodfn_t fchmod;
-	vfs_fchown_t fchown;
+	vfs_fchownfn_t fchown;
 	vfs_readfn_t read;
 	vfs_writefn_t write;
 	vfs_lseekfn_t lseek;
@@ -122,14 +125,40 @@ typedef int(*vfs_swpfn_t)(vfsops_t*);
  * It's the VFS abstraction layer's job to keep track of partitions and filesystems.
  * EXCEPTION: VFS module must save the filled and initialized vfsmod_t* buffer and should NOT proceed if
  *  - void self* or/and void vfsdisk* is NULL
- * When vfsops_t* field is NULL, only fill the fs_info[32] if possible.
+ *
  * To make the module read other disks than the first one initialized, one must call the 'vfswp' function of the module.
  *  - vfswp should validate the next disk and sets NULL state if the disk is bad. Otherwise vfsdisk will point to the disk.
  *  - The module must use the vfsops_t*->cptr to store its caches. cptr is NOT allocated and NOT initialized.
  *  - vfswp should ignore the call if the pointer to the vfsops_t matches the old one.
- * When mounting disk 'none' to a filesystem, the struct must be allocated and the function pointers must be set to NULL.
+ * When mounting disk 'none' to a filesystem, the struct must be allocated and the function pointers (except getFd) must be set to NULL.
  * If vfswp's vfsops_t* is NULL the behavior is undefined.
  */
+
+enum seek_types {
+	SEEK_SET = 0,
+	SEEK_CUR,
+	SEEK_END
+};
+
+#define _VFS_NF(q) ((int)((int)1 << q))
+
+enum open_flags {
+	O_RDONLY = _VFS_NF(0),
+	O_WRONLY = _VFS_NF(1),
+	O_RDWR = _VFS_NF(2),
+
+	O_APPEND = _VFS_NF(3),
+	O_CREAT = _VFS_NF(4),
+	O_DSYNC = _VFS_NF(5),
+	O_EXCL = _VFS_NF(6),
+	O_NOCTTY = _VFS_NF(7),
+	O_NONBLOCK = _VFS_NF(8),
+	O_RSYNC = _VFS_NF(9),
+	O_SYNC = _VFS_NF(10),
+	O_TRUNC = _VFS_NF(11)
+};
+
+#undef _VFS_NF
 
 #define _VFS_TYPES_H_
 #endif
