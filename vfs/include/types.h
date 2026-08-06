@@ -158,6 +158,14 @@ enum open_flags {
 	O_TRUNC = _VFS_NF(11)
 };
 
+enum file_types {
+	F_DEV = _VFS_NF(0),
+	F_FILE = _VFS_NF(1),
+	F_SOCK = _VFS_NF(2),
+	F_DIR = _VFS_NF(3),
+	F_PIPE = _VFS_NF(4)
+};
+
 #undef _VFS_NF
 
 #define _VFS_TYPES_H_

@@ -10,7 +10,7 @@ struct fsent {
 	void* content;
 	/*
 	 * cast *content to (unsigned char*) if type is T_FILE, (char**) if type is T_DIR
-	 * call the kernel if type is T_PIPE or T_SOCK
+	 * call the kernel if type is T_PIPE, T_SOCK or T_DEV
 	 */
 
 	size_t size;
@@ -26,6 +26,6 @@ struct fdent {
 	int omode;
 };
 
-// important: this file is a DRAFT. it has not been finished and may be moved into types.h
+// important: this file is a DRAFT. it will not be moved to types.h because we are representing temporary files.
 #define _VFS_FS_TMPFS_H_
 #endif
