@@ -77,6 +77,12 @@ typedef int(*vfs_fisdirfn_t)(int);
 // vfs_isdir(char* name);
 typedef int(*vfs_isdirfn_t)(char*);
 
+// vfs_gfd(int fd);
+typedef void* /* actually vfsfil_t* */ (*vfs_gfdfn_t)(int);
+
+// vfs_tell(int fd);
+typedef size_t(*vfs_tellfn_t)(int);
+
 typedef struct {
 	void* self;
 	void* vfsdisk;
@@ -98,6 +104,8 @@ typedef struct {
 	vfs_unlinkfn_t unlink;
 	vfs_symlinkfn_t symlink;
 	vfs_readlinkfn_t readlink;
+	vfs_gfdfn_t gfd;
+	vfs_tellfn_t tell;
 } vfsmod_t;
 
 typedef struct {
@@ -107,6 +115,13 @@ typedef struct {
 	vfs_getfdfn_t getFd;
 	void* cptr;
 } vfsops_t;
+
+typedef struct {
+	int mod;
+	int uid;
+	int gid;
+	int linktype;
+} vfsfil_t;
 
 // vfs_init(vfsmod_t* ctx, vfsops_t* disk);
 typedef int(*vfs_initfn_t)(vfsmod_t*, vfsops_t*);
@@ -158,6 +173,8 @@ enum open_flags {
 	O_TRUNC = _VFS_NF(11)
 };
 
+// not really standard but fs implementations may require it
+// as a mode argument so _VFS_NF is used for ORing.
 enum file_types {
 	F_DEV = _VFS_NF(12),
 	F_FILE = _VFS_NF(13),
@@ -178,11 +195,17 @@ enum file_perms {
 	S_IRWXO = _VFS_NF(25),
 	S_IROTH = _VFS_NF(26),
 	S_IXOTH = _VFS_NF(27),
-	S_IWOTH = _VFS_NF(28),
-	S_ISUID = _VFS_NF(29)
+	S_IWOTH = _VFS_NF(28)
 };
 
 #undef _VFS_NF
+
+// not ORed so enum doesn't need _VFS_NF helper.
+enum link_types {
+	L_NONE = 0,
+	L_LINK,
+	L_SYM
+};
 
 #define _VFS_TYPES_H_
 #endif

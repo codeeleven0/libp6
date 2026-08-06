@@ -1,7 +1,50 @@
 #include <stddef.h>
+#include <sys/types.h>
+#include <stdlib.h>
 #include "../include/types.h"
 
+struct fsent {
+        int type;
+        char** parent; // null if we are / (root)
+
+        char* name;
+
+	char* link; // null if no link
+	int linktype; // in ../include../types.h
+
+        void* content;
+        /*
+         * cast *content to (unsigned char*) if type is T_FILE, (struct fsent**) if type is T_DIR
+         * call the kernel if type is T_PIPE, T_SOCK or T_DEV
+         */
+
+        size_t size;
+
+        int cmode; // about perms
+        int gid;
+        int uid;
+};
+
+struct fdent {
+        struct fsent* file;
+        size_t seekptr;
+        int fd;
+        int omode; // open mode
+};
+
+struct tfscache {
+        struct fdent** fdents;
+        struct fsent** fsents;
+};
+
 static vfsmod_t* glctx = NULL;
+
+ssize_t _tmpfs_asiz(void** arr) {
+	if (arr == NULL) return -1;
+	ssize_t len = 0;
+	while (arr[len] != NULL) len++;
+	return len;
+}
 
 /*
  * p6 tmpfs
@@ -57,8 +100,48 @@ int tmpfs_fisdir(int fd);
 
 int tmpfs_isdir(char* name);
 
+ssize_t tmpfs_tell(int fd);
+
+vfsfil_t* tmpfs_gfd(int fd);
+
 int _tmpfs_initcache(void) {
-	// todo: implement
+	/*
+	 * Cache initialization takes place in creating the / (root).
+	 *
+	 * The permissions will be equivalent to a+rw(x). The OS may modify this
+	 * by utilizing chmod.
+	 *
+	 * note: the file permissions are handled by the VFS abstraction layer,
+	 * or the kernel. We are setting it for the kernel and to fill the structs
+	 * because we are running an in-ram filesystem.
+	 *
+	 */
+	if (glctx == NULL) return -1;
+	struct tfscache* tfsc = (struct tfscache*)calloc(1, sizeof(struct tfscache));
+	struct fsent** fsea = (struct fsent**)calloc(2, sizeof(struct fsent*));
+	struct fdent** fdea = (struct fdent**)calloc(1, sizeof(struct fdent*));
+	struct fsent* rent = (struct fsent*)calloc(1, sizeof(struct fsent));
+	struct fsent** ctnt = (struct fsent**)calloc(1, sizeof(struct fsent*));
+	if (tfsc == NULL || fsea == NULL || fdea == NULL || rent == NULL || ctnt == NULL) return -1;
+	fsea[0] = rent;
+	fsea[1] = NULL;
+	fdea[0] = NULL;
+	ctnt[0] = NULL;
+	tfsc->fsents = fsea;
+	tfsc->fdents = fdea;
+
+	rent->type = F_DIR;
+	rent->parent = NULL;
+	rent->name = strdup("/");
+	rent->link = NULL;
+	rent->linktype = L_NONE;
+	rent->content = ctnt;
+	rent->size = 0;
+	rent->gid = 0;
+	rent->uid = 0;
+	rent->cmode = S_IRWXO | S_IRWXU | S_IRWXG;
+
+	glctx->cptr = tfsc;
 }
 
 int tmpfs_init(vfsmod_t* ctx, vfsops_t* disk) {
@@ -86,6 +169,8 @@ int tmpfs_init(vfsmod_t* ctx, vfsops_t* disk) {
 	ctx->unlink = tmpfs_unlink;
 	ctx->symlink = tmpfs_symlink;
 	ctx->readlink = tmpfs_readlink;
+	ctx->gfd = (vfs_gfdfn_t)tmpfs_gfd;
+	ctx->tell = tmpfs_tell;
 	return _tmpfs_initcache();
 }
 
