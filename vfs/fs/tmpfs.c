@@ -154,25 +154,41 @@ int tmpfs_fchown(int fd, int uid, int gid) {
 	return 0;
 }
 
-ssize_t tmpfs_read(int fd, void* buf, size_t siz) {
-	struct fdent* fil = _tmpfs_filebyfd(fd);
-        if (fil == NULL) return -1;
-        if (_tmpfs_ifkcall(fil->file->type)) return -1;
-	// implement
+size_t _tmpfs_nlen(size_t maxsiz, size_t siz) {
+	if (siz > maxsiz) return maxsiz;
+	return siz;
 }
 
-ssize_t tmpfs_write(int fd, void* buf, size_t siz) {
-	// kinda clunky
+ssize_t tmpfs_read(int fd, void* buf, size_t siz) {
 	if (buf == NULL) return -1;
 	struct fdent* fil = _tmpfs_filebyfd(fd);
         if (fil == NULL) return -1;
         if (_tmpfs_ifkcall(fil->file->type) || fil->file->type == T_DIR) return -1;
 	if (siz == 0) return 0;
-	void* q = realloc(fil->file->content, fil->file->size + siz);
+	if (siz < 0) return -1;
+
+	size_t csiz = _tmpfs_nlen(fil->file->size - fil->seekptr - 1, siz);
+
+	memcpy((unsigned char*)buf, (unsigned char*)fil->file->content[fil->seekptr], csiz);
+
+	fil->seekptr = _tmpfs_nlen(fil->file->size - 1, csiz + fil->seekptr);
+	return csiz;
+}
+
+ssize_t tmpfs_write(int fd, void* buf, size_t siz) {
+	if (buf == NULL) return -1;
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return -1;
+        if (_tmpfs_ifkcall(fil->file->type) || fil->file->type == T_DIR) return -1;
+	if (siz == 0) return 0;
+	if (siz < 0) return -1;
+
+	void* q = realloc(fil->file->content, (fil->seekptr + siz + 1) - fil->file->size);
 	if (q == NULL) return -1;
 	fil->file->content = q;
-	memcpy((unsigned char*)fil->file->content[fil->file->size], (unsigned char*)buf, siz);
-	fil->file->size += siz;
+
+	memcpy((unsigned char*)fil->file->content[fil->seekptr], (unsigned char*)buf, siz);
+	fil->seekptr += siz;
 	return siz;
 }
 
