@@ -12,7 +12,7 @@ static size_t __entsiz(char** ent) {
 	return s;
 }
 
-// note: mkent always assumes root (/).
+// note: mkent never assumes root (/)
 char* mkent(char** ent) {
 	if (ent == NULL) return NULL;
 	size_t siz = __entsiz(ent);
@@ -21,11 +21,15 @@ char* mkent(char** ent) {
 	size_t i = 0;
 	char* ptr = ment;
 	while (ent[i] != NULL) {
-		*ptr = '/';
-		ptr++;
+		//  *ptr = '/';
+		// ptr++;
 		strcpy(ptr, ent[i]);
 		ptr += strlen(ent[i]);
+		*ptr = '/';
+		ptr++;
 		i++;
 	}
-	return ment;
+	*(ptr-1) = '\0';
+	char* m2 = (char*)realloc(ment, strlen(ment) + 1);
+	return m2;
 }

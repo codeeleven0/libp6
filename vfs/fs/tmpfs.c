@@ -128,6 +128,18 @@ char** tmpfs_readdir(int fd) {
 	return (char**)arr;
 }
 
+struct fsent* _tmpfs_resolv(char* name) {
+	char** ents = canon(spent(name));
+	if (ents == NULL || _tmpfs_asiz(ents) <= 0) return NULL;
+	struct tfscache* ctx = _tmpfs_ctx();
+	if (ctx == NULL || ctx->fsents == NULL || _tmpfs_asiz(ctx->fsents) <= 0) return NULL;
+	size_t i = 0;
+	/*
+	 * the implementation will check dname, last entry for file recognition and more.
+	 * so that the files are not recognized as folders.
+	 */
+}
+
 int tmpfs_open(char* name, int flags);
 
 int tmpfs_close(int fd) {

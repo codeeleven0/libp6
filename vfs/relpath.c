@@ -13,8 +13,8 @@ char** relpathp(char* ent, char* path) {
 	// since we run canon() on the path, execution on the root is advised
 	// if relpath* are not running on the root dir of the vfs, a patch might be needed.
 	// tip: run relpath once on the root to get the first part and run again to get others.
-	char** entp = canon(ents);
-	char** pathp = canon(paths);
+	char** entp = /* ents; */ canon(ents);
+	char** pathp = /* paths; */ canon(paths);
 	free(ents);
 	free(paths);
 	if (!entp || !pathp) return NULL;
