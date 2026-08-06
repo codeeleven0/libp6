@@ -159,11 +159,27 @@ enum open_flags {
 };
 
 enum file_types {
-	F_DEV = _VFS_NF(0),
-	F_FILE = _VFS_NF(1),
-	F_SOCK = _VFS_NF(2),
-	F_DIR = _VFS_NF(3),
-	F_PIPE = _VFS_NF(4)
+	F_DEV = _VFS_NF(12),
+	F_FILE = _VFS_NF(13),
+	F_SOCK = _VFS_NF(14),
+	F_DIR = _VFS_NF(15),
+	F_PIPE = _VFS_NF(16)
+};
+
+enum file_perms {
+	S_IRWXU = _VFS_NF(17),
+	S_IRUSR = _VFS_NF(18),
+	S_IWUSR = _VFS_NF(19),
+	S_IXUSR = _VFS_NF(20),
+	S_IRWXG = _VFS_NF(21),
+	S_IRGRP = _VFS_NF(22),
+	S_IWGRP = _VFS_NF(23),
+	S_IXGRP = _VFS_NF(24),
+	S_IRWXO = _VFS_NF(25),
+	S_IROTH = _VFS_NF(26),
+	S_IXOTH = _VFS_NF(27),
+	S_IWOTH = _VFS_NF(28),
+	S_ISUID = _VFS_NF(29)
 };
 
 #undef _VFS_NF
