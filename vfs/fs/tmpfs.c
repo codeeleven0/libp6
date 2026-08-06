@@ -65,6 +65,9 @@ struct tfscache* _tmpfs_ctx() {
  * --------
  * void* cptr will be used as the "partition".
  * Mount via: mount -t tmpfs none /tmp
+ *
+ * info: the kernel can only call to change the persistent properties of
+ * T_SOCK, T_DEV, T_PIPE. Thus, their write/read etc. calls should fail to protect the fs.
  */
 
 struct fdent* _tmpfs_filebyfd(int fd) {
@@ -93,7 +96,37 @@ int _tmpfs_ifkcall(int ft) {
 	}
 };
 
-char** tmpfs_readdir(int fd);
+char* _tmpfs_gldnm(char** fc) {
+	if (fc == NULL) return NULL;
+	ssize_t siz = _tmpfs_asiz(fc);
+	if (siz == -1) return NULL;
+	if (siz == 0) return NULL;
+	return strdup(fc[siz-1]);
+}
+
+char** tmpfs_readdir(int fd) {
+	// kernel appends ., ..
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return NULL;
+	if (fil->file->type != T_DIR) return -NULL;
+	ssize_t siz = _tmpfs_asiz((struct fsent**)fil->file->content);
+	if (siz == -1) return NULL;
+	char** arr = (char**)calloc(1, sizeof(char*));
+	if (arr == NULL) return NULL;
+	arr[0] = NULL;
+	size_t alen = 0;
+	struct fsent** ents = (struct fsent**)fil->file->content);
+	for (ssize_t i = 0; i < siz; i++) {
+		if (ents[i]->avail) {
+			arr = realloc((void*)arr, sizeof(char*) * (alen + 2));
+			if (arr == NULL) return NULL;
+			arr[alen] = _tmpfs_gldnm(ents[i]->dname);
+			arr[alen+1] = NULL;
+			alen++;
+		}
+	}
+	return (char**)arr;
+}
 
 int tmpfs_open(char* name, int flags);
 
@@ -122,15 +155,51 @@ int tmpfs_fchown(int fd, int uid, int gid) {
 }
 
 ssize_t tmpfs_read(int fd, void* buf, size_t siz) {
-
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return -1;
+        if (_tmpfs_ifkcall(fil->file->type)) return -1;
+	// implement
 }
 
 ssize_t tmpfs_write(int fd, void* buf, size_t siz) {
-
+	// kinda clunky
+	if (buf == NULL) return -1;
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return -1;
+        if (_tmpfs_ifkcall(fil->file->type) || fil->file->type == T_DIR) return -1;
+	if (siz == 0) return 0;
+	void* q = realloc(fil->file->content, fil->file->size + siz);
+	if (q == NULL) return -1;
+	fil->file->content = q;
+	memcpy((unsigned char*)fil->file->content[fil->file->size], (unsigned char*)buf, siz);
+	fil->file->size += siz;
+	return siz;
 }
 
 ssize_t tmpfs_lseek(int fd, ssize_t offset, int whence) {
-
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return -1;
+	if (_tmpfs_ifkcall(fil->file->type)) return -1;
+	size_t cur = fil->seekptr;
+	switch(whence) {
+		case SEEK_SET:
+			if (offset < fil->file->size && offset >= 0) {
+				fil->seekptr = offset;
+				return fil->seekptr;
+			} else return -1;
+		case SEEK_END:
+			fil->seekptr = fil->file->size - 1;
+			return fil->seekptr;
+		case SEEK_CUR:
+			size_t siz = fil->file->size;
+			if ((cur + offset) < fil->file->size && (cur + offset) >= 0) {
+				fil->seekptr = cur + offset;
+				return fil->seekptr;
+			} else return -1;
+		default:
+			return -1;
+	}
+	return -1;
 }
 
 int tmpfs_mkdir(char* dirpath, int flags);
@@ -145,7 +214,17 @@ int tmpfs_unlink(char* path);
 
 int tmpfs_symlink(char* old, char* new);
 
-ssize_t tmpfs_readlink(int fd, void* buf, size_t siz);
+ssize_t tmpfs_readlink(int fd, void* buf, size_t siz) {
+	if (buf == NULL) return -1;
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return -1;
+	char* lbuf = (char*)lbuf;
+	if (fil->file->linktype != L_NONE) {
+		ssize_t ll = strnlen(fil->file->link, siz);
+		strncpy(lbuf, fil->file->link, ll);
+		return ll;
+	} else return -1;
+}
 
 /*
  * Must-use functions:
@@ -163,7 +242,7 @@ ssize_t tmpfs_readlink(int fd, void* buf, size_t siz);
 int tmpfs_fisdir(int fd) {
 	struct fdent* fil = _tmpfs_filebyfd(fd);
         if (fil == NULL) return -1;
-	return fil->file->type == F_DIR;
+	return fil->file->type == T_DIR;
 }
 
 int tmpfs_isdir(char* name);
@@ -219,7 +298,7 @@ int _tmpfs_initcache(void) {
 	tfsc->fsents = fsea;
 	tfsc->fdents = fdea;
 
-	rent->type = F_DIR;
+	rent->type = T_DIR;
 	rent->parent = NULL;
 	rent->avail = 1;
 	rent->name = NULL;
