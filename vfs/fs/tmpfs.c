@@ -1,13 +1,19 @@
 #include <stddef.h>
 #include <sys/types.h>
 #include <stdlib.h>
+#include <string.h>
 #include "../include/types.h"
+#include "../include/spent.h"
+#include "../include/mkent.h"
+#include "../include/canon.h"
+#include "../include/relpath.h"
 
 struct fsent {
         int type;
-        char** parent; // null if we are / (root)
+        char* parent; // null if we are / (root)
 
-        char* name;
+        char* name; // null if dir
+	char** dname; // null if other
 
 	char* link; // null if no link
 	int linktype; // in ../include../types.h
@@ -18,18 +24,19 @@ struct fsent {
          * call the kernel if type is T_PIPE, T_SOCK or T_DEV
          */
 
-        size_t size;
+        size_t size; // T_FILE size in bytes. on files only.
 
         int cmode; // about perms
         int gid;
         int uid;
+	int avail;
 };
 
 struct fdent {
         struct fsent* file;
-        size_t seekptr;
-        int fd;
-        int omode; // open mode
+        size_t seekptr; // reset to 0 on close
+        int fd; // set to -1 if closed
+        int omode; // open mode, set to -1 if closed.
 };
 
 struct tfscache {
@@ -46,6 +53,13 @@ ssize_t _tmpfs_asiz(void** arr) {
 	return len;
 }
 
+struct tfscache* _tmpfs_ctx() {
+	if (glctx == NULL) return NULL;
+	if (glctx->cptr == NULL) return NULL;
+	if (*(glctx->cptr) == NULL) return NULL;
+	return (struct tfscache*)(*(glctx->cptr));
+}
+
 /*
  * p6 tmpfs
  * --------
@@ -53,21 +67,71 @@ ssize_t _tmpfs_asiz(void** arr) {
  * Mount via: mount -t tmpfs none /tmp
  */
 
-char** tmpfs_readdir(int fd, size_t siz, size_t count);
+struct fdent* _tmpfs_filebyfd(int fd) {
+	// only works on open and available files.
+	struct tfscache* ctx = _tmpfs_ctx();
+	if (ctx == NULL || ctx->fdents == NULL) return NULL;
+	size_t len = 0;
+	while (ctx->fdents[len] != NULL) {
+		if (ctx->fdents[len]->fd == fd && ctx->fdents[len]->omode != -1 && (
+			ctx->fdents[len]->file->avail)) return (struct fdent*)ctx->fdents[len];
+	}
+	return NULL;
+}
+
+int _tmpfs_ifkcall(int ft) {
+	switch (ft) {
+		case T_FILE:
+		case T_DIR:
+			return 0;
+		case T_PIPE:
+		case T_SOCK:
+		case T_DEV:
+			return 1;
+		default:
+			return 0;
+	}
+};
+
+char** tmpfs_readdir(int fd);
 
 int tmpfs_open(char* name, int flags);
 
-int tmpfs_close(int fd);
+int tmpfs_close(int fd) {
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+	if (fil == NULL) return -1;
+	fil->omode = -1;
+	fil->seekptr = 0;
+	fil->fd = -1;
+	return 0;
+}
 
-int tmpfs_fchmod(int fd, int mode);
+int tmpfs_fchmod(int fd, int mode) {
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return -1;
+	fil->file->cmode = mode;
+	return 0;
+}
 
-int tmpfs_fchown(int fd, int uid, int gid);
+int tmpfs_fchown(int fd, int uid, int gid) {
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return -1;
+	fil->file->uid = uid;
+	fil->file->gid = gid;
+	return 0;
+}
 
-ssize_t tmpfs_read(int fd, void* buf, size_t siz);
+ssize_t tmpfs_read(int fd, void* buf, size_t siz) {
 
-ssize_t tmpfs_write(int fd, void* buf, size_t siz);
+}
 
-ssize_t tmpfs_lseek(int fd, ssize_t offset, int whence);
+ssize_t tmpfs_write(int fd, void* buf, size_t siz) {
+
+}
+
+ssize_t tmpfs_lseek(int fd, ssize_t offset, int whence) {
+
+}
 
 int tmpfs_mkdir(char* dirpath, int flags);
 
@@ -96,13 +160,32 @@ ssize_t tmpfs_readlink(int fd, void* buf, size_t siz);
  * These functions will be provided by vfsops_t.
  */
 
-int tmpfs_fisdir(int fd);
+int tmpfs_fisdir(int fd) {
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return -1;
+	return fil->file->type == F_DIR;
+}
 
 int tmpfs_isdir(char* name);
 
-ssize_t tmpfs_tell(int fd);
+size_t tmpfs_tell(int fd) {
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return -1;
+	return fil->seekptr;
+}
 
-vfsfil_t* tmpfs_gfd(int fd);
+vfsfil_t* tmpfs_gfd(int fd) {
+	struct fdent* fil = _tmpfs_filebyfd(fd);
+        if (fil == NULL) return NULL;
+	vfsfil_t* fst = (vfsfil_t*)calloc(1, sizeof(vfsfil_t));
+	if (fst == NULL) return NULL;
+	fst->mod = fil->file->cmode;
+	fst->uid = fil->file->uid;
+	fst->gid = fil->file->gid;
+	fst->ltype = fil->file->linktype;
+	fst->type = fil->file->type;
+	return fst;
+}
 
 int _tmpfs_initcache(void) {
 	/*
@@ -113,10 +196,16 @@ int _tmpfs_initcache(void) {
 	 *
 	 * note: the file permissions are handled by the VFS abstraction layer,
 	 * or the kernel. We are setting it for the kernel and to fill the structs
-	 * because we are running an in-ram filesystem.
+	 * and also because we are running an in-ram filesystem.
+	 *
+	 * info: the signatures include the mode flags etc. for filesystems
+	 * that require this or filesystems that are persistent.
+	 *
+	 * warning: persistent filesystems must save the modes.
 	 *
 	 */
 	if (glctx == NULL) return -1;
+	if (glctx->cptr == NULL) return -1;
 	struct tfscache* tfsc = (struct tfscache*)calloc(1, sizeof(struct tfscache));
 	struct fsent** fsea = (struct fsent**)calloc(2, sizeof(struct fsent*));
 	struct fdent** fdea = (struct fdent**)calloc(1, sizeof(struct fdent*));
@@ -132,7 +221,9 @@ int _tmpfs_initcache(void) {
 
 	rent->type = F_DIR;
 	rent->parent = NULL;
-	rent->name = strdup("/");
+	rent->avail = 1;
+	rent->name = NULL;
+	rent->dname = spent("/");
 	rent->link = NULL;
 	rent->linktype = L_NONE;
 	rent->content = ctnt;
@@ -141,7 +232,8 @@ int _tmpfs_initcache(void) {
 	rent->uid = 0;
 	rent->cmode = S_IRWXO | S_IRWXU | S_IRWXG;
 
-	glctx->cptr = tfsc;
+	*(glctx->cptr) = (void*)tfsc;
+	return 0;
 }
 
 int tmpfs_init(vfsmod_t* ctx, vfsops_t* disk) {
@@ -183,8 +275,9 @@ int tmpfs_vfswp(vfsops_t* disk) {
 
 	if (disk == NULL) return -1;
 	if (disk->getFd == NULL) return -1;
-	if (disk->cptr == NULL) {
+	if (disk->cptr == NULL) return -1;
+	if (((void*)*(disk->cptr)) == NULL) {
 		return _tmpfs_initcache();
 	}
-	return 0;
+	return -1;
 }

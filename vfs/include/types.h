@@ -16,8 +16,8 @@ typedef ssize_t off_t;
  *  - It should return a char** containing siz times char*s containing count bytes (with the NUL terminator).
  */
 
-// vfs_readdir(int fd, size_t siz, size_t count);
-typedef char**(*vfs_readdirfn_t)(int, size_t, size_t);
+// vfs_readdir(int fd);
+typedef char**(*vfs_readdirfn_t)(int);
 
 // vfs_open(char* name, int flags);
 typedef int(*vfs_openfn_t)(char*, int);
@@ -113,14 +113,15 @@ typedef struct {
 	vfs_partoprwfn_t partopR;
 	vfs_partsyncfn_t sync;
 	vfs_getfdfn_t getFd;
-	void* cptr;
+	void** cptr;
 } vfsops_t;
 
 typedef struct {
 	int mod;
 	int uid;
 	int gid;
-	int linktype;
+	int ltype;
+	int type;
 } vfsfil_t;
 
 // vfs_init(vfsmod_t* ctx, vfsops_t* disk);
