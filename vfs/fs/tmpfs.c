@@ -10,7 +10,7 @@
 
 struct fsent {
         int type;
-        char* parent; // null if we are / (root)
+        void* parent; // null if we are / (root), cast to (struct fsent**)
 
         char* name; // null if dir
 	char** dname; // null if other
@@ -20,7 +20,7 @@ struct fsent {
 
         void* content;
         /*
-         * cast *content to (unsigned char*) if type is T_FILE, (struct fsent**) if type is T_DIR
+         * cast *content to (unsigned char*) if type is T_FILE, keep walking if type is T_DIR
          * call the kernel if type is T_PIPE, T_SOCK or T_DEV
          */
 
@@ -128,16 +128,57 @@ char** tmpfs_readdir(int fd) {
 	return (char**)arr;
 }
 
-struct fsent* _tmpfs_resolv(char* name) {
+int _tmpfs_arcmp(char** a, char** b){
+        // returns 0 on success
+        if (a == NULL || b == NULL) return -1;
+        if (_tmpfs_asiz(a) != _tmpfs_asiz(b)) return -1;
+        size_t s = _tmpfs_asiz(a);
+        size_t i = 0;
+        while (strcmp(a[i], b[i]) == 0 && i < s) i++;
+        if (i == s-1) return 0;
+        return -1;
+}
+
+struct fsent* _tmpfs_resolv(char* name, int isdir) {
 	char** ents = canon(spent(name));
 	if (ents == NULL || _tmpfs_asiz(ents) <= 0) return NULL;
 	struct tfscache* ctx = _tmpfs_ctx();
 	if (ctx == NULL || ctx->fsents == NULL || _tmpfs_asiz(ctx->fsents) <= 0) return NULL;
 	size_t i = 0;
-	/*
-	 * the implementation will check dname, last entry for file recognition and more.
-	 * so that the files are not recognized as folders.
-	 */
+	if (isdir) {
+		while (ctx->fsents[i] != NULL) {
+			struct fsent* x = ctx->fsents[i];
+			if (x->type == T_DIR && x->dname != NULL) {
+				if (_tmpfs_arcmp(x->dname, ents) == 0) {
+                                        return x;
+                                }
+			}
+			i++;
+		}
+		return NULL;
+	}
+	size_t q = _tmpfs_asiz(ents);
+	char* fn = strdup(ents[q-1]);
+	ents[q-1] = NULL;
+	q--;
+	while (ctx->fsents[i] != NULL) {
+                struct fsent* x = ctx->fsents[i];
+                if (x->type != T_DIR) {
+                        if (strcmp(x->name, fn) == 0) {
+				if (q <= 0 && x->parent == NULL) {
+					return x;
+				}
+				struct fsent* y = ((struct fsent*)x->parent);
+				if (y != NULL) {
+					if (_tmpfs_arcmp(y->dname, ents) == 0) {
+						return x;
+					}
+				}
+                        }
+                }
+                i++;
+        }
+        return NULL;
 }
 
 int tmpfs_open(char* name, int flags);
