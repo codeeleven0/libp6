@@ -13,7 +13,7 @@
 
 struct fsent {
         int type;
-        void* parent; // null if we are / (root), cast to (struct fsent**)
+        void* parent; // null if we are / (root), cast to (struct fsent*)
 
         char* name; // null if dir
 	char** dname; // null if other
@@ -247,7 +247,7 @@ ssize_t tmpfs_write(int fd, void* buf, size_t siz) {
 	if (siz == 0) return 0;
 	if (siz < 0) return -1;
 
-	void* q = salloc(fil->file->content, (fil->seekptr + siz + 1) - fil->file->size);
+	void* q = salloc(fil->file->content, ((fil->seekptr + siz + 1) - fil->file->size) * sizeof(char));
 	if (q == NULL) return -1;
 	fil->file->content = q;
 
