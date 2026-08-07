@@ -159,7 +159,7 @@ struct fsent* _tmpfs_resolv(char* name, int isdir) {
 	if (isdir) {
 		while (ctx->fsents[i] != NULL) {
 			struct fsent* x = ctx->fsents[i];
-			if (x->type == vT_DIR && x->dname != NULL) {
+			if (x->type == vT_DIR && x->dname != NULL && x->avail) {
 				if (_tmpfs_arcmp(x->dname, ents) == 0) {
                                         return x;
                                 }
@@ -174,14 +174,14 @@ struct fsent* _tmpfs_resolv(char* name, int isdir) {
 	q--;
 	while (ctx->fsents[i] != NULL) {
                 struct fsent* x = ctx->fsents[i];
-                if (x->type != vT_DIR) {
+                if (x->type != vT_DIR && x->avail) {
                         if (strcmp(x->name, fn) == 0) {
 				if (q <= 0 && x->parent == NULL) {
 					return x;
 				}
 				struct fsent* y = ((struct fsent*)x->parent);
 				if (y != NULL) {
-					if (_tmpfs_arcmp(y->dname, ents) == 0) {
+					if (_tmpfs_arcmp(y->dname, ents) == 0 && y->avail) {
 						return x;
 					}
 				}
