@@ -1,5 +1,6 @@
 #include <string.h>
 #include <stdlib.h>
+#include "include/salloc.h"
 
 char** spent(char* dn) {
 	if (dn == NULL) return NULL;
@@ -9,7 +10,7 @@ char** spent(char* dn) {
 	char* tk = strtok(dnm, "/");
 	size_t q = 0;
 	while (tk != NULL) {
-		arr = (char**)realloc((void*)arr, (q + 2) * sizeof(char*));
+		arr = (char**)salloc((void*)arr, (q + 2) * sizeof(char*));
 		if (!arr) return NULL;
 		if (strlen(tk) != 0) {
 			arr[q] = strdup(tk);

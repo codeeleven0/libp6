@@ -8,6 +8,8 @@
 #include "../include/canon.h"
 #include "../include/relpath.h"
 
+#warning "this file is not complete"
+
 struct fsent {
         int type;
         void* parent; // null if we are / (root), cast to (struct fsent**)
@@ -106,6 +108,7 @@ char* _tmpfs_gldnm(char** fc) {
 
 char** tmpfs_readdir(int fd) {
 	// kernel appends ., ..
+	#warning "tmpfs_readdir is not compatible with the new ABI"
 	struct fdent* fil = _tmpfs_filebyfd(fd);
         if (fil == NULL) return NULL;
 	if (fil->file->type != T_DIR) return -NULL;
@@ -115,7 +118,7 @@ char** tmpfs_readdir(int fd) {
 	if (arr == NULL) return NULL;
 	arr[0] = NULL;
 	size_t alen = 0;
-	struct fsent** ents = (struct fsent**)fil->file->content);
+	struct fsent** ents = (struct fsent**)fil->file->content;
 	for (ssize_t i = 0; i < siz; i++) {
 		if (ents[i]->avail) {
 			arr = realloc((void*)arr, sizeof(char*) * (alen + 2));

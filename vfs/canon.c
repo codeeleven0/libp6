@@ -1,5 +1,6 @@
 #include <string.h>
 #include <stdlib.h>
+#include "include/salloc.h"
 
 char** canon(char** path) {
 	if (path == NULL) return NULL;
@@ -10,6 +11,7 @@ char** canon(char** path) {
 	arr[i] = NULL;
 	while (path[q] != NULL) {
 		char* p = strdup(path[q]);
+		if (p == NULL) return NULL;
 		if (strcmp(p, ".") == 0) {
 			q++;
 			continue;
@@ -20,7 +22,7 @@ char** canon(char** path) {
 				arr[i] = NULL;
 			}
 		} else {
-			arr = (char**)realloc((void*)arr, (i + 2) * sizeof(char*));
+			arr = (char**)salloc((void*)arr, (i + 2) * sizeof(char*));
 			if (!arr) return NULL;
 			arr[i] = strdup(p);
 			arr[i+1] = NULL;

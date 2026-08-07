@@ -1,6 +1,7 @@
 #include "include/canon.h"
 #include "include/spent.h"
 #include "include/mkent.h"
+#include "include/salloc.h"
 #include <stdlib.h>
 #include <stddef.h>
 #include <string.h>
@@ -29,14 +30,14 @@ char** relpathp(char* ent, char* path) {
 	while (pathp[i] != NULL) {
 		if (entp[i] == NULL) entpend = 1;
 		if (entpend) {
-			buf = (char**)realloc((void*)buf, (q + 2) * sizeof(char*));
+			buf = (char**)salloc((void*)buf, (q + 2) * sizeof(char*));
 			if (!buf) return NULL;
 			buf[q] = strdup(pathp[i]);
 			buf[q+1] = NULL;
 			q++;
 		} else if ((strcmp(entp[i], pathp[i]) != 0) || (q > 0)) {
 			// we don't know about the vfs, the abstraction layer has the job to convert this path.
-			buf = (char**)realloc((void*)buf, (q + 2) * sizeof(char*));
+			buf = (char**)salloc((void*)buf, (q + 2) * sizeof(char*));
 			if (!buf) return NULL;
 			buf[q] = strdup(pathp[i]);
 			buf[q+1] = NULL;
@@ -46,7 +47,7 @@ char** relpathp(char* ent, char* path) {
 		i++;
 	}
 	if (ddc) {
-		buf = (char**)realloc((void*)buf, (q + 1 + ddc) * sizeof(char*));
+		buf = (char**)salloc((void*)buf, (q + 1 + ddc) * sizeof(char*));
 		if (!buf) return NULL;
 		memmove((char**)&buf[ddc], (char**)&buf[0], (q) * sizeof(char*));
 		for (size_t j = 0; j < ddc; j++) {
