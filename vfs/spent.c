@@ -11,7 +11,10 @@ char** spent(char* dn) {
 	size_t q = 0;
 	while (tk != NULL) {
 		arr = (char**)salloc((void*)arr, (q + 2) * sizeof(char*));
-		if (!arr) return NULL;
+		if (!arr) {
+			free(dnm);
+			return NULL;
+		}
 		if (strlen(tk) != 0) {
 			arr[q] = strdup(tk);
 			arr[q+1] = NULL;

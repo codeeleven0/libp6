@@ -7,6 +7,7 @@
 #include "../include/mkent.h"
 #include "../include/canon.h"
 #include "../include/relpath.h"
+#include "../include/salloc.h"
 
 #warning "this file is not complete"
 
@@ -22,11 +23,11 @@ struct fsent {
 
         void* content;
         /*
-         * cast *content to (unsigned char*) if type is T_FILE, keep walking if type is T_DIR
-         * call the kernel if type is T_PIPE, T_SOCK or T_DEV
+         * cast *content to (unsigned char*) if type is vT_FILE, keep walking if type is vT_DIR
+         * call the kernel if type is vT_PIPE, vT_SOCK or vT_DEV
          */
 
-        size_t size; // T_FILE size in bytes. on files only.
+        size_t size; // vT_FILE size in bytes. on files only.
 
         int cmode; // about perms
         int gid;
@@ -46,13 +47,20 @@ struct tfscache {
         struct fsent** fsents;
 };
 
-static vfsmod_t* glctx = NULL;
+static vfsops_t* glctx = NULL;
 
-ssize_t _tmpfs_asiz(void** arr) {
+ssize_t _tmpfs_sasiz(struct fsent** arr) {
 	if (arr == NULL) return -1;
 	ssize_t len = 0;
 	while (arr[len] != NULL) len++;
 	return len;
+}
+
+ssize_t _tmpfs_casiz(char** arr) {
+        if (arr == NULL) return -1;
+        ssize_t len = 0;
+        while (arr[len] != NULL) len++;
+        return len;
 }
 
 struct tfscache* _tmpfs_ctx() {
@@ -69,7 +77,7 @@ struct tfscache* _tmpfs_ctx() {
  * Mount via: mount -t tmpfs none /tmp
  *
  * info: the kernel can only call to change the persistent properties of
- * T_SOCK, T_DEV, T_PIPE. Thus, their write/read etc. calls should fail to protect the fs.
+ * vT_SOCK, vT_DEV, vT_PIPE. Thus, their write/read etc. calls should fail to protect the fs.
  */
 
 struct fdent* _tmpfs_filebyfd(int fd) {
@@ -86,12 +94,12 @@ struct fdent* _tmpfs_filebyfd(int fd) {
 
 int _tmpfs_ifkcall(int ft) {
 	switch (ft) {
-		case T_FILE:
-		case T_DIR:
+		case vT_FILE:
+		case vT_DIR:
 			return 0;
-		case T_PIPE:
-		case T_SOCK:
-		case T_DEV:
+		case vT_PIPE:
+		case vT_SOCK:
+		case vT_DEV:
 			return 1;
 		default:
 			return 0;
@@ -100,7 +108,7 @@ int _tmpfs_ifkcall(int ft) {
 
 char* _tmpfs_gldnm(char** fc) {
 	if (fc == NULL) return NULL;
-	ssize_t siz = _tmpfs_asiz(fc);
+	ssize_t siz = _tmpfs_casiz(fc);
 	if (siz == -1) return NULL;
 	if (siz == 0) return NULL;
 	return strdup(fc[siz-1]);
@@ -111,8 +119,8 @@ char** tmpfs_readdir(int fd) {
 	#warning "tmpfs_readdir is not compatible with the new ABI"
 	struct fdent* fil = _tmpfs_filebyfd(fd);
         if (fil == NULL) return NULL;
-	if (fil->file->type != T_DIR) return -NULL;
-	ssize_t siz = _tmpfs_asiz((struct fsent**)fil->file->content);
+	if (fil->file->type != vT_DIR) return NULL;
+	ssize_t siz = _tmpfs_sasiz((struct fsent**)fil->file->content);
 	if (siz == -1) return NULL;
 	char** arr = (char**)calloc(1, sizeof(char*));
 	if (arr == NULL) return NULL;
@@ -121,7 +129,7 @@ char** tmpfs_readdir(int fd) {
 	struct fsent** ents = (struct fsent**)fil->file->content;
 	for (ssize_t i = 0; i < siz; i++) {
 		if (ents[i]->avail) {
-			arr = realloc((void*)arr, sizeof(char*) * (alen + 2));
+			arr = salloc((void*)arr, sizeof(char*) * (alen + 2));
 			if (arr == NULL) return NULL;
 			arr[alen] = _tmpfs_gldnm(ents[i]->dname);
 			arr[alen+1] = NULL;
@@ -134,8 +142,8 @@ char** tmpfs_readdir(int fd) {
 int _tmpfs_arcmp(char** a, char** b){
         // returns 0 on success
         if (a == NULL || b == NULL) return -1;
-        if (_tmpfs_asiz(a) != _tmpfs_asiz(b)) return -1;
-        size_t s = _tmpfs_asiz(a);
+        if (_tmpfs_casiz(a) != _tmpfs_casiz(b)) return -1;
+        size_t s = _tmpfs_casiz(a);
         size_t i = 0;
         while (strcmp(a[i], b[i]) == 0 && i < s) i++;
         if (i == s-1) return 0;
@@ -144,14 +152,14 @@ int _tmpfs_arcmp(char** a, char** b){
 
 struct fsent* _tmpfs_resolv(char* name, int isdir) {
 	char** ents = canon(spent(name));
-	if (ents == NULL || _tmpfs_asiz(ents) <= 0) return NULL;
+	if (ents == NULL || _tmpfs_casiz(ents) <= 0) return NULL;
 	struct tfscache* ctx = _tmpfs_ctx();
-	if (ctx == NULL || ctx->fsents == NULL || _tmpfs_asiz(ctx->fsents) <= 0) return NULL;
+	if (ctx == NULL || ctx->fsents == NULL || _tmpfs_sasiz(ctx->fsents) <= 0) return NULL;
 	size_t i = 0;
 	if (isdir) {
 		while (ctx->fsents[i] != NULL) {
 			struct fsent* x = ctx->fsents[i];
-			if (x->type == T_DIR && x->dname != NULL) {
+			if (x->type == vT_DIR && x->dname != NULL) {
 				if (_tmpfs_arcmp(x->dname, ents) == 0) {
                                         return x;
                                 }
@@ -160,13 +168,13 @@ struct fsent* _tmpfs_resolv(char* name, int isdir) {
 		}
 		return NULL;
 	}
-	size_t q = _tmpfs_asiz(ents);
+	size_t q = _tmpfs_casiz(ents);
 	char* fn = strdup(ents[q-1]);
 	ents[q-1] = NULL;
 	q--;
 	while (ctx->fsents[i] != NULL) {
                 struct fsent* x = ctx->fsents[i];
-                if (x->type != T_DIR) {
+                if (x->type != vT_DIR) {
                         if (strcmp(x->name, fn) == 0) {
 				if (q <= 0 && x->parent == NULL) {
 					return x;
@@ -219,13 +227,13 @@ ssize_t tmpfs_read(int fd, void* buf, size_t siz) {
 	if (buf == NULL) return -1;
 	struct fdent* fil = _tmpfs_filebyfd(fd);
         if (fil == NULL) return -1;
-        if (_tmpfs_ifkcall(fil->file->type) || fil->file->type == T_DIR) return -1;
+        if (_tmpfs_ifkcall(fil->file->type) || fil->file->type == vT_DIR) return -1;
 	if (siz == 0) return 0;
 	if (siz < 0) return -1;
 
 	size_t csiz = _tmpfs_nlen(fil->file->size - fil->seekptr - 1, siz);
 
-	memcpy((unsigned char*)buf, (unsigned char*)fil->file->content[fil->seekptr], csiz);
+	memcpy((unsigned char*)buf, (unsigned char*)&fil->file->content[fil->seekptr], csiz);
 
 	fil->seekptr = _tmpfs_nlen(fil->file->size - 1, csiz + fil->seekptr);
 	return csiz;
@@ -235,15 +243,15 @@ ssize_t tmpfs_write(int fd, void* buf, size_t siz) {
 	if (buf == NULL) return -1;
 	struct fdent* fil = _tmpfs_filebyfd(fd);
         if (fil == NULL) return -1;
-        if (_tmpfs_ifkcall(fil->file->type) || fil->file->type == T_DIR) return -1;
+        if (_tmpfs_ifkcall(fil->file->type) || fil->file->type == vT_DIR) return -1;
 	if (siz == 0) return 0;
 	if (siz < 0) return -1;
 
-	void* q = realloc(fil->file->content, (fil->seekptr + siz + 1) - fil->file->size);
+	void* q = salloc(fil->file->content, (fil->seekptr + siz + 1) - fil->file->size);
 	if (q == NULL) return -1;
 	fil->file->content = q;
 
-	memcpy((unsigned char*)fil->file->content[fil->seekptr], (unsigned char*)buf, siz);
+	memcpy((unsigned char*)&fil->file->content[fil->seekptr], (unsigned char*)buf, siz);
 	fil->seekptr += siz;
 	return siz;
 }
@@ -254,16 +262,15 @@ ssize_t tmpfs_lseek(int fd, ssize_t offset, int whence) {
 	if (_tmpfs_ifkcall(fil->file->type)) return -1;
 	size_t cur = fil->seekptr;
 	switch(whence) {
-		case SEEK_SET:
+		case vSEEK_SET:
 			if (offset < fil->file->size && offset >= 0) {
 				fil->seekptr = offset;
 				return fil->seekptr;
 			} else return -1;
-		case SEEK_END:
+		case vSEEK_END:
 			fil->seekptr = fil->file->size - 1;
 			return fil->seekptr;
-		case SEEK_CUR:
-			size_t siz = fil->file->size;
+		case vSEEK_CUR:
 			if ((cur + offset) < fil->file->size && (cur + offset) >= 0) {
 				fil->seekptr = cur + offset;
 				return fil->seekptr;
@@ -290,8 +297,8 @@ ssize_t tmpfs_readlink(int fd, void* buf, size_t siz) {
 	if (buf == NULL) return -1;
 	struct fdent* fil = _tmpfs_filebyfd(fd);
         if (fil == NULL) return -1;
-	char* lbuf = (char*)lbuf;
-	if (fil->file->linktype != L_NONE) {
+	char* lbuf = (char*)buf;
+	if (fil->file->linktype != vL_NONE) {
 		ssize_t ll = strnlen(fil->file->link, siz);
 		strncpy(lbuf, fil->file->link, ll);
 		return ll;
@@ -314,7 +321,7 @@ ssize_t tmpfs_readlink(int fd, void* buf, size_t siz) {
 int tmpfs_fisdir(int fd) {
 	struct fdent* fil = _tmpfs_filebyfd(fd);
         if (fil == NULL) return -1;
-	return fil->file->type == T_DIR;
+	return fil->file->type == vT_DIR;
 }
 
 int tmpfs_isdir(char* name);
@@ -370,18 +377,18 @@ int _tmpfs_initcache(void) {
 	tfsc->fsents = fsea;
 	tfsc->fdents = fdea;
 
-	rent->type = T_DIR;
+	rent->type = vT_DIR;
 	rent->parent = NULL;
 	rent->avail = 1;
 	rent->name = NULL;
 	rent->dname = spent("/");
 	rent->link = NULL;
-	rent->linktype = L_NONE;
+	rent->linktype = vL_NONE;
 	rent->content = ctnt;
 	rent->size = 0;
 	rent->gid = 0;
 	rent->uid = 0;
-	rent->cmode = S_IRWXO | S_IRWXU | S_IRWXG;
+	rent->cmode = vS_IRWXO | vS_IRWXU | vS_IRWXG;
 
 	*(glctx->cptr) = (void*)tfsc;
 	return 0;
@@ -393,7 +400,7 @@ int tmpfs_init(vfsmod_t* ctx, vfsops_t* disk) {
 	if (disk->getFd == NULL) return -1;
 	ctx->self = (void*)ctx;
 	ctx->vfsdisk = (void*)disk;
-	glctx = (vfsmod_t*)(ctx->self);
+	glctx = (vfsops_t*)disk;
 
 	ctx->isdir = tmpfs_isdir;
 	ctx->fisdir = tmpfs_fisdir;

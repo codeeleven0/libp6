@@ -11,10 +11,11 @@ char** canon(char** path) {
 	arr[i] = NULL;
 	while (path[q] != NULL) {
 		char* p = strdup(path[q]);
-		if (p == NULL) return NULL;
-		if (strcmp(p, ".") == 0) {
+		if (p == NULL) {
+			free(arr);
+			return NULL;
+		} else if (strcmp(p, ".") == 0) {
 			q++;
-			continue;
 		} else if (strcmp(p, "..") == 0) {
 			q++;
 			if (i > 0) {

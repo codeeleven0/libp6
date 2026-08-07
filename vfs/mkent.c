@@ -16,6 +16,7 @@ static size_t __entsiz(char** ent) {
 char* mkent(char** ent) {
 	if (ent == NULL) return NULL;
 	size_t siz = __entsiz(ent);
+	if (siz == 0) return NULL;
 	char* ment = (char*)calloc(siz, sizeof(char));
 	if (!ment) return NULL;
 	size_t i = 0;
