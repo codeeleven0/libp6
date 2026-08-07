@@ -120,21 +120,20 @@ char** tmpfs_readdir(int fd) {
 	struct fdent* fil = _tmpfs_filebyfd(fd);
         if (fil == NULL) return NULL;
 	if (fil->file->type != vT_DIR) return NULL;
-	ssize_t siz = _tmpfs_sasiz((struct fsent**)fil->file->content);
-	if (siz == -1) return NULL;
+
 	char** arr = (char**)calloc(1, sizeof(char*));
 	if (arr == NULL) return NULL;
 	arr[0] = NULL;
 	size_t alen = 0;
-	struct fsent** ents = (struct fsent**)fil->file->content;
-	for (ssize_t i = 0; i < siz; i++) {
-		if (ents[i]->avail) {
-			arr = salloc((void*)arr, sizeof(char*) * (alen + 2));
-			if (arr == NULL) return NULL;
-			arr[alen] = _tmpfs_gldnm(ents[i]->dname);
-			arr[alen+1] = NULL;
-			alen++;
-		}
+	struct tfscache* ctx = _tmpfs_ctx();
+	if (ctx == NULL || ctx->fsents) return NULL;
+	struct fsent* fse = fil->file;
+	if (fse == NULL) return NULL;
+
+	size_t i = 0;
+	while (ctx->fsents[i] != NULL) {
+		struct fsent* x = ctx->fsents[i];
+		i++;
 	}
 	return (char**)arr;
 }
