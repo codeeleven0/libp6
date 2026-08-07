@@ -169,7 +169,7 @@ enum open_flags {
 	O_DIRECTORY = _VFS_NF(6),
 	O_NOFOLLOW = _VFS_NF(7),
 	O_EXEC = _VFS_NF(8),
-	O_RSYNC = _VFS_NF(9),
+	O_EXCL = _VFS_NF(9),
 	O_SYNC = _VFS_NF(10),
 	O_TRUNC = _VFS_NF(11)
 };
