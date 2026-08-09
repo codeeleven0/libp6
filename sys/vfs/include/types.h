@@ -151,61 +151,65 @@ typedef int(*vfs_swpfn_t)(vfsops_t*);
  */
 
 enum seek_types {
-	vSEEK_SET = 0,
-	vSEEK_CUR,
-	vSEEK_END
+	SEEK_SET = 0,
+	SEEK_CUR,
+	SEEK_END
 };
 
 #define _VFS_NF(q) ((int)((int)1 << q))
 
 enum open_flags {
-	vO_RDONLY = _VFS_NF(0),
-	vO_WRONLY = _VFS_NF(1),
-	vO_RDWR = _VFS_NF(2),
+	O_RDONLY = _VFS_NF(0),
+	O_WRONLY = _VFS_NF(1),
+	O_RDWR = _VFS_NF(2),
 
-	vO_APPEND = _VFS_NF(3),
-	vO_CREAT = _VFS_NF(4),
-	vO_DSYNC = _VFS_NF(5),
-	vO_DIRECTORY = _VFS_NF(6),
-	vO_NOFOLLOW = _VFS_NF(7),
-	vO_EXEC = _VFS_NF(8),
-	vO_EXCL = _VFS_NF(9),
-	vO_SYNC = _VFS_NF(10),
-	vO_TRUNC = _VFS_NF(11)
+	O_APPEND = _VFS_NF(3),
+	O_CREAT = _VFS_NF(4),
+	O_DSYNC = _VFS_NF(5),
+	O_DIRECTORY = _VFS_NF(6),
+	O_NOFOLLOW = _VFS_NF(7),
+	O_EXEC = _VFS_NF(8),
+	O_EXCL = _VFS_NF(9),
+	O_SYNC = _VFS_NF(10),
+	O_TRUNC = _VFS_NF(11),
+
+	// not really standard but fs implementations may require it
+	// as a mode argument so _VFS_NF is used for ORing.
+	O_DEV = _VFS_NF(12),
+	O_SOCK = _VFS_NF(13),
+	O_PIPE = _VFS_NF(14)
 };
 
-// not really standard but fs implementations may require it
-// as a mode argument so _VFS_NF is used for ORing.
 enum file_types {
-	vT_DEV = _VFS_NF(12),
-	vT_FILE = _VFS_NF(13),
-	vT_SOCK = _VFS_NF(14),
-	vT_DIR = _VFS_NF(15),
-	vT_PIPE = _VFS_NF(16)
+	T_FILE = 0,
+	T_DEV,
+	T_SOCK,
+	T_PIPE,
+	T_DIR
 };
 
 enum file_perms {
-	vS_IRWXU = _VFS_NF(17),
-	vS_IRUSR = _VFS_NF(18),
-	vS_IWUSR = _VFS_NF(19),
-	vS_IXUSR = _VFS_NF(20),
-	vS_IRWXG = _VFS_NF(21),
-	vS_IRGRP = _VFS_NF(22),
-	vS_IWGRP = _VFS_NF(23),
-	vS_IXGRP = _VFS_NF(24),
-	vS_IRWXO = _VFS_NF(25),
-	vS_IROTH = _VFS_NF(26),
-	vS_IXOTH = _VFS_NF(27),
-	vS_IWOTH = _VFS_NF(28)
+	S_IRWXU = _VFS_NF(17),
+	S_IRUSR = _VFS_NF(18),
+	S_IWUSR = _VFS_NF(19),
+	S_IXUSR = _VFS_NF(20),
+	S_IRWXG = _VFS_NF(21),
+	S_IRGRP = _VFS_NF(22),
+	S_IWGRP = _VFS_NF(23),
+	S_IXGRP = _VFS_NF(24),
+	S_IRWXO = _VFS_NF(25),
+	S_IROTH = _VFS_NF(26),
+	S_IXOTH = _VFS_NF(27),
+	S_IWOTH = _VFS_NF(28)
 };
 
 #undef _VFS_NF
 
 // not ORed so enum doesn't need _VFS_NF helper.
 enum link_types {
-	vL_NONE = 0,
-	vL_LINK,
-	vL_SYM
+	L_NONE = 0,
+	L_LINK,
+	L_SYM
 };
 
 #define _VFS_TYPES_H_
