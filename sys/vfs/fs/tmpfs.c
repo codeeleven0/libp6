@@ -56,11 +56,23 @@ ssize_t _tmpfs_sasiz(struct fsent** arr) {
 	return len;
 }
 
+ssize_t _tmpfs_dasiz(struct fdent** arr) {
+	if (arr == NULL) return -1;
+	ssize_t len = 0;
+	while (arr[len] != NULL) len++;
+	return len;
+}
+
 ssize_t _tmpfs_casiz(char** arr) {
         if (arr == NULL) return -1;
         ssize_t len = 0;
         while (arr[len] != NULL) len++;
         return len;
+}
+
+vfsops_t* _tmpfs_ops() {
+	if (glctx == NULL) return NULL;
+	return (vfsops_t*)glctx;
 }
 
 struct tfscache* _tmpfs_ctx() {
@@ -146,6 +158,7 @@ char** tmpfs_readdir(int fd) {
 				arr = (char**)salloc(arr, (alen + 2) * sizeof(char*));
 				if (arr == NULL) return NULL;
 				size_t sl = _tmpfs_casiz(x->dname);
+				if (sl <= 0) return NULL;
 				arr[alen] = strdup(x->dname[sl-1]);
 				arr[alen+1] = NULL;
 				alen++;
@@ -186,6 +199,7 @@ struct fsent* _tmpfs_resolv(char* name, int isdir) {
 		return NULL;
 	}
 	size_t q = _tmpfs_casiz(ents);
+	if (q <= 0) return NULL;
 	char* fn = strdup(ents[q-1]);
 	ents[q-1] = NULL;
 	q--;
@@ -212,6 +226,37 @@ struct fsent* _tmpfs_resolv(char* name, int isdir) {
         return NULL;
 }
 
+struct fdent* _tmpfs_fdalloc() {
+	vfsops_t* ops = _tmpfs_ops();
+	if (ops == NULL) return NULL;
+	struct tfscache* ctx = _tmpfs_ctx();
+	if (ctx == NULL || ctx->fdents == NULL) return NULL;
+	size_t fdc = _tmpfs_dasiz(ctx->fdents);
+	if (fdc <= 0) return NULL;
+
+	int afd = ops->getFd();
+	if (afd == -1) return NULL;
+
+	struct fdent* fde = (struct fdent*)calloc(1, sizeof(struct fdent));
+	if (fde == NULL) return NULL;
+
+	ctx->fdents = (struct fdent**)salloc(ctx->fdents, (fdc + 1) * sizeof(struct fdent*));
+	if (ctx->fdents == NULL) {
+		free(fde);
+		return NULL;
+	}
+
+	ctx->fdents[fdc] = NULL;
+	fdc--;
+	ctx->fdents[fdc] = fde;
+
+	fde->seekptr = 0;
+	fde->fd = afd;
+	fde->omode = 0;
+	fde->file = NULL;
+	return fde;
+}
+
 int tmpfs_open(char* name, int flags) {
 	char* nn = mkent(canon(spent(name)));
 	if (nn == NULL) return -1;
@@ -221,7 +266,28 @@ int tmpfs_open(char* name, int flags) {
 		free(nn);
 		return -1;
 	}
-	// next: request fd from the vfs layer, assign attributes wowzies.
+	// next: request fd from the vfs layer, assign attributes wowzies
+	int ft = -1;
+	if ((flags & O_DEV) > 0) ft = T_DEV;
+	else if ((flags & O_SOCK) > 0) ft = T_SOCK;
+	else if ((flags & O_PIPE) > 0) ft = T_PIPE;
+	else if (isdir) ft = T_DIR;
+	else ft = T_FILE;
+
+	if ((flags & O_CREAT) > 0) {
+		free(nn); // not created but just pass clang-tidy
+		return -1; // creat not created rn :)
+	}
+
+	struct fdent* fde = _tmpfs_fdalloc();
+	if (fde == NULL) {
+		free(nn);
+		return -1;
+	}
+
+	fde->file = ent;
+	fde->omode = flags;
+	return fde->fd;
 }
 
 int tmpfs_close(int fd) {
